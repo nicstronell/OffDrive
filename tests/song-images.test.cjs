@@ -171,3 +171,110 @@ test('a folder lookup failure is visible', async () => {
 	await eventually(() => app.errors.length === 1);
 	assert.equal(app.images.textContent, "Could not load images from this song's folder.");
 });
+
+test('empty song folder falls back one level and loads all parent image pages', async () => {
+	const requests = [];
+	const lookups = [];
+	const app = setup({
+		getInfo: async (id) => {
+			lookups.push(id);
+			return { result: { parents: [id === 'song' ? 'folder' : 'parent'] } };
+		},
+		list: async (request) => {
+			requests.push(request);
+			if (request.q.includes("'folder'")) {
+				return { result: { files: [], nextPageToken: request.pageToken ? undefined : 'empty-page' } };
+			}
+			return { result: {
+				files: [{ id: request.pageToken ? 'two' : 'one', name: request.pageToken ? 'two' : 'one', mimeType: 'image/png' }],
+				nextPageToken: request.pageToken ? undefined : 'next'
+			} };
+		},
+		fetch: async () => ({ ok: true, blob: async () => new Blob(['image'], { type: 'image/png' }) })
+	});
+	app.select('song');
+	await eventually(() => app.images.children.length === 2);
+	assert.deepEqual(lookups, ['song', 'folder']);
+	assert.equal(requests.length, 4);
+	assert.equal(requests[1].pageToken, 'empty-page');
+	assert.match(requests[2].q, /'parent' in parents/);
+	assert.equal(requests[3].pageToken, 'next');
+	assert.deepEqual(app.images.children.map((image) => image.alt), ['one', 'two']);
+});
+
+test('an image on a later song-folder page prevents the fallback even when its download fails', async () => {
+	const lookups = [];
+	const app = setup({
+		getInfo: async (id) => { lookups.push(id); return { result: { parents: ['folder'] } }; },
+		list: async (request) => request.pageToken
+			? { result: { files: [{ id: 'bad', name: 'bad.png', mimeType: 'image/png' }] } }
+			: { result: { files: [], nextPageToken: 'next' } },
+		fetch: async () => ({ ok: false, status: 403 })
+	});
+	app.select('song');
+	await eventually(() => app.images.children.length === 1);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(app.images.children[0].textContent, 'Could not load image: bad.png');
+	assert.deepEqual(lookups, ['song']);
+});
+
+test('an empty folder with no parent leaves images empty', async () => {
+	const lookups = [];
+	const app = setup({
+		getInfo: async (id) => {
+			lookups.push(id);
+			return { result: id === 'song' ? { parents: ['folder'] } : {} };
+		},
+		list: async () => ({ result: { files: [] } }),
+		fetch: async () => { throw new Error('Unexpected download'); }
+	});
+	app.select('song');
+	await eventually(() => lookups.length === 2);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(app.images.children.length, 0);
+	assert.equal(app.errors.length, 0);
+});
+
+test('an empty parent folder does not trigger a search farther up', async () => {
+	const lookups = [];
+	const requests = [];
+	const app = setup({
+		getInfo: async (id) => {
+			lookups.push(id);
+			return { result: { parents: [id === 'song' ? 'folder' : 'parent'] } };
+		},
+		list: async (request) => { requests.push(request.q); return { result: { files: [] } }; },
+		fetch: async () => { throw new Error('Unexpected download'); }
+	});
+	app.select('song');
+	await eventually(() => requests.length === 2);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(lookups, ['song', 'folder']);
+	assert.match(requests[1], /'parent' in parents/);
+	assert.equal(app.images.children.length, 0);
+});
+
+test('a late parent lookup cannot load images for a previous song', async () => {
+	const slowParent = deferred();
+	const requests = [];
+	const app = setup({
+		getInfo: async (id) => {
+			if (id === 'old-folder') return slowParent.promise;
+			return { result: { parents: [id === 'old-song' ? 'old-folder' : 'new-folder'] } };
+		},
+		list: async (request) => {
+			requests.push(request.q);
+			return { result: { files: request.q.includes("'new-folder'")
+				? [{ id: 'new', name: 'new', mimeType: 'image/png' }] : [] } };
+		},
+		fetch: async () => ({ ok: true, blob: async () => new Blob(['image'], { type: 'image/png' }) })
+	});
+	app.select('old-song');
+	await eventually(() => requests.length === 1);
+	app.select('new-song');
+	await eventually(() => app.images.children.length === 1);
+	slowParent.resolve({ result: { parents: ['old-parent'] } });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(requests.length, 2);
+	assert.equal(app.images.children[0].alt, 'new');
+});

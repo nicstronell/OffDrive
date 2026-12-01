@@ -759,41 +759,50 @@ function registerMedia(song) {
 		const images = document.getElementById('images');
 		try {
 			const info = await whenGetInfo(song.i);
-			const folderId = info.result.parents?.[0];
+			let folderId = info.result.parents?.[0];
 			if (!folderId) throw new Error('Song has no parent folder');
-			let pageToken;
-			do {
-				if (generation !== imageLoadGeneration) return;
-				const response = await gapi.client.drive.files.list({
-					q: "'" + folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "' in parents and mimeType contains 'image/' and trashed = false",
-					fields: 'nextPageToken, files(id, name, mimeType)',
-					pageSize: 100,
-					pageToken: pageToken
-				});
-				if (generation !== imageLoadGeneration) return;
-				for (const file of response.result.files) {
-					try {
-						const url = await downloadDriveFileUrl(file.id, file.mimeType);
-						if (generation !== imageLoadGeneration) {
-							URL.revokeObjectURL(url);
-							return;
+			for (let level = 0; level < 2; level++) {
+				let foundImages = false;
+				let pageToken;
+				do {
+					if (generation !== imageLoadGeneration) return;
+					const response = await gapi.client.drive.files.list({
+						q: "'" + folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "' in parents and mimeType contains 'image/' and trashed = false",
+						fields: 'nextPageToken, files(id, name, mimeType)',
+						pageSize: 100,
+						pageToken: pageToken
+					});
+					if (generation !== imageLoadGeneration) return;
+					if (response.result.files.length) foundImages = true;
+					for (const file of response.result.files) {
+						try {
+							const url = await downloadDriveFileUrl(file.id, file.mimeType);
+							if (generation !== imageLoadGeneration) {
+								URL.revokeObjectURL(url);
+								return;
+							}
+							imageObjectUrls.push(url);
+							const image = document.createElement('img');
+							image.src = url;
+							image.alt = file.name;
+							image.onerror = () => console.error('Could not display Drive image', file.name);
+							images.appendChild(image);
+						} catch (error) {
+							if (generation !== imageLoadGeneration) return;
+							console.error('Could not load Drive image', file.name, error);
+							const message = document.createElement('div');
+							message.textContent = 'Could not load image: ' + file.name;
+							images.appendChild(message);
 						}
-						imageObjectUrls.push(url);
-						const image = document.createElement('img');
-						image.src = url;
-						image.alt = file.name;
-						image.onerror = () => console.error('Could not display Drive image', file.name);
-						images.appendChild(image);
-					} catch (error) {
-						if (generation !== imageLoadGeneration) return;
-						console.error('Could not load Drive image', file.name, error);
-						const message = document.createElement('div');
-						message.textContent = 'Could not load image: ' + file.name;
-						images.appendChild(message);
 					}
-				}
-				pageToken = response.result.nextPageToken;
-			} while (pageToken);
+					pageToken = response.result.nextPageToken;
+				} while (pageToken);
+				if (foundImages || level === 1) return;
+				const folderInfo = await whenGetInfo(folderId);
+				if (generation !== imageLoadGeneration) return;
+				folderId = folderInfo.result.parents?.[0];
+				if (!folderId) return;
+			}
 		} catch (error) {
 			if (generation !== imageLoadGeneration) return;
 			console.error('Could not find song images', error);
