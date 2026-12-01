@@ -1,0 +1,30 @@
+tests/song-images.test.cjs
+  s_fa8e6954e0c45b::t_4c9cb09b72e394 49
+  s_fa8e6954e0c45b::t_1f4e63f113dc5e 163-173
+  s_fa8e6954e0c45b::t_bfa7e006028a4d 1-48,50-162
+index.html
+  s_fa8e6954e0c45b::t_32a764fc4730a0 58,760-762,784,799
+  s_fa8e6954e0c45b::t_68dde724ff5be0 51-57,59-61,324-325,352-355,382-383,395,450,476-477,717,746-759,763-783,785-798,800-801,1110
+  h_cf3161799b1b61 802,2719-2720
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99f13e1a52e41ab798725f4dda1c46cc159e740c",
+  "prompts": {},
+  "humans": {
+    "h_cf3161799b1b61": {
+      "author": "Nic Stronell <nicstronell@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_fa8e6954e0c45b": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "bfcec93a-325c-4f37-b09a-016c7038df19",
+        "model": "unknown"
+      },
+      "human_author": "Nic Stronell <nicstronell@users.noreply.github.com>"
+    }
+  }
+}
