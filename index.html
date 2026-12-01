@@ -48,6 +48,17 @@
 		body {
     		height: 100vh;
  		}
+		#images {
+			clear: both;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+		#images img {
+			max-width: min(200px, 100%);
+			max-height: 200px;
+			object-fit: contain;
+		}
 	</style>
     <script>
 // Google stuff		
@@ -310,6 +321,8 @@ function registerMedia(song) {
 //console.log('Player constructor: this.audio', this.audio);			
 			this.songID = '';
 			this.trackSequence = 0;
+			this.imageSong = null;
+			this.imageTrackSequence = null;
 			this.fileTags = new SongTags();
 			this.treeTags = new SongTags();
 			['loadstart', 'loadeddata', 'play', 'playing', 'pause', 'waiting', 'stalled', 'ended', 'error', 'emptied'].forEach(eventName => {
@@ -336,6 +349,10 @@ function registerMedia(song) {
 			};
 			this.audio.onplaying = () => {
 				if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+				if (this.imageSong && this.imageTrackSequence !== this.trackSequence) {
+					this.imageTrackSequence = this.trackSequence;
+					loadSongImages(this.imageSong);
+				}
 			};
 			this.audio.onpause = () => {
 				if (this.audio.ended) return;
@@ -362,6 +379,8 @@ function registerMedia(song) {
 			if(!this.audio.playing){
 				this.trackSequence++;
 				this.songID = song.i;
+				this.imageSong = null;
+				clearSongImages();
 //console.log('loadSong: song, this.songID', song, this.songID);			
 //console.log('loadSong: trying to load', song);				
 //console.log('loadSong: preLoads', preLoads);				
@@ -373,7 +392,7 @@ function registerMedia(song) {
 //console.log('loadSong: this.audio.src', this.audio.src);	
 					this.afterLoadSong(onSuccess, song);
 				} else {
-            downloadDriveAudioUrl(this.songID, song.m)
+            downloadDriveFileUrl(this.songID, song.m)
                 .then((audioUrl) => {
                     this.audio.src = audioUrl;
 
@@ -428,6 +447,7 @@ function registerMedia(song) {
 				return;
 			}
 			waitingForNextSong = false;
+			this.imageSong = song;
 			if(!isPaused()) this.play();
 			if(song.s == '?') {
 				song.s = '-';
@@ -453,6 +473,8 @@ function registerMedia(song) {
 			this.pauseAudio('unload');
 			this.audio.src = null;
 			this.songID = '';
+			this.imageSong = null;
+			clearSongImages();
 			this.treeTags = new SongTags();
 			this.fileTags = new SongTags();
 		}
@@ -692,7 +714,7 @@ function registerMedia(song) {
 	}
 		
 	
-	async function downloadDriveAudioUrl(fileId, mimeType) {
+	async function downloadDriveFileUrl(fileId, mimeType) {
 	if (!hasValidGoogleToken()) {
         throw new Error('No Google access token');
     }
@@ -720,6 +742,63 @@ function registerMedia(song) {
             : new Blob([blob], { type: mimeType || 'audio/mpeg' })
     );
 }
+
+	let imageLoadGeneration = 0;
+	let imageObjectUrls = [];
+
+	function clearSongImages() {
+		imageLoadGeneration++;
+		document.getElementById('images').replaceChildren();
+		imageObjectUrls.forEach(url => URL.revokeObjectURL(url));
+		imageObjectUrls = [];
+	}
+
+	async function loadSongImages(song) {
+		const generation = imageLoadGeneration;
+		const images = document.getElementById('images');
+		try {
+			const info = await whenGetInfo(song.i);
+			const folderId = info.result.parents?.[0];
+			if (!folderId) throw new Error('Song has no parent folder');
+			let pageToken;
+			do {
+				if (generation !== imageLoadGeneration) return;
+				const response = await gapi.client.drive.files.list({
+					q: "'" + folderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "' in parents and mimeType contains 'image/' and trashed = false",
+					fields: 'nextPageToken, files(id, name, mimeType)',
+					pageSize: 100,
+					pageToken: pageToken
+				});
+				if (generation !== imageLoadGeneration) return;
+				for (const file of response.result.files) {
+					try {
+						const url = await downloadDriveFileUrl(file.id, file.mimeType);
+						if (generation !== imageLoadGeneration) {
+							URL.revokeObjectURL(url);
+							return;
+						}
+						imageObjectUrls.push(url);
+						const image = document.createElement('img');
+						image.src = url;
+						image.alt = file.name;
+						image.onerror = () => console.error('Could not display Drive image', file.name);
+						images.appendChild(image);
+					} catch (error) {
+						if (generation !== imageLoadGeneration) return;
+						console.error('Could not load Drive image', file.name, error);
+						const message = document.createElement('div');
+						message.textContent = 'Could not load image: ' + file.name;
+						images.appendChild(message);
+					}
+				}
+				pageToken = response.result.nextPageToken;
+			} while (pageToken);
+		} catch (error) {
+			if (generation !== imageLoadGeneration) return;
+			console.error('Could not find song images', error);
+			images.textContent = "Could not load images from this song's folder.";
+		}
+	}
 
 	
 	function removePreloadedSong(songID) {
@@ -1028,7 +1107,7 @@ function registerMedia(song) {
                 );
             }
 
-            return downloadDriveAudioUrl(
+            return downloadDriveFileUrl(
                 songID,
                 song.m
             );
@@ -2636,6 +2715,8 @@ function getFileTags(songID, callback) {
 			</button>
 			<div id="playListDiv" style="float:left; text-align:left; overflow-x:hidden; width:100%; padding:8px">
 			</div>
+			</div>
+			<div id="images">
 			</div>
 		</div>
 		<div id="postIndexButtons" style="display:none">
