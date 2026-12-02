@@ -1,0 +1,14 @@
+index.html
+  h_cf3161799b1b61 2592,2704
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "369e9ece5aa308f4723d44c602b0b5654cbcfff2",
+  "prompts": {},
+  "humans": {
+    "h_cf3161799b1b61": {
+      "author": "Nic Stronell <nicstronell@users.noreply.github.com>"
+    }
+  }
+}
