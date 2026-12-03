@@ -1,0 +1,19 @@
+index.html
+  s_c2db622e457f2c::t_7d6d626bf78c74 2592
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8779a5ded485663a4f2d0e1742cfcb4f493fbddc",
+  "prompts": {},
+  "sessions": {
+    "s_c2db622e457f2c": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "22522f33-e084-41b5-a2ed-1076242bff9f",
+        "model": "unknown"
+      },
+      "human_author": "Nic Stronell <nicstronell@users.noreply.github.com>"
+    }
+  }
+}
